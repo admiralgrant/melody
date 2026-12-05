@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Melody — receiving your file</title>
+</head>
+<body>
+<script>
+// Web Share Target receiver: iOS delivers the shared file via a GET query param
+// (the file is fetchable by its name); Android/desktop POST multipart (handled later).
+(async () => {
+  let blob = null, name = "shared-audio";
+  try {
+    const params = new URLSearchParams(location.search);
+    const fname = params.get("audio") || params.get("file");
+    if (fname) {
+      const resp = await fetch(fname);
+      blob = await resp.blob();
+      name = (fname.split("/").pop() || "shared-audio");
+    }
+  } catch (e) { /* fall through */ }
+  if (blob && blob.size > 0) {
+    const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
+    try {
+      await new Promise((res, rej) => {
+        const req = indexedDB.open("melody-shared", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("files");
+        req.onsuccess = () => {
+          const tx = req.result.transaction("files", "readwrite");
+          tx.objectStore("files").put(file, "pending");
+          tx.oncomplete = () => { location.replace("./index.html?shared=1"); res(); };
+          tx.onerror = () => rej(tx.error);
+        };
+        req.onerror = () => rej(req.error);
+      });
+      return;
+    } catch (e) { /* fall through */ }
+  }
+  location.replace("./index.html");
+})();
+</script>
+</body>
+</html>
