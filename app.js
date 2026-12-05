@@ -68,7 +68,31 @@
   ["dragover", "dragenter"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
   dz.addEventListener("drop", (e) => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) loadFile(f); });
-  $("fileInput").addEventListener("change", () => { const f = $("fileInput").files[0]; if (f) loadFile(f); });
+  $("fileInput").addEventListener("change", () => {
+    const files = $("fileInput").files;
+    if (files && files[0]) { handlePicked(files[0]); return; }
+    // iOS Safari/Chrome quirk: the picked file can arrive a moment after change fires
+    let tries = 0;
+    const iv = setInterval(() => {
+      if (files && files[0]) { clearInterval(iv); handlePicked(files[0]); }
+      else if (++tries >= 15) {
+        clearInterval(iv);
+        $("loadStatus").textContent = "No file came through. Please tap Pick a song and choose it again.";
+        $("loadStatus").className = "feedback bad";
+      }
+    }, 250);
+  });
+
+  const DOC_EXTS = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "pages", "numbers", "key", "zip", "rar", "jpg", "jpeg", "png", "gif", "heic", "webp", "vcf"];
+  function handlePicked(f) {
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (DOC_EXTS.includes(ext)) {
+      $("loadStatus").textContent = `"${f.name}" is a document or image, not audio. Pick an MP3, M4A or a video — Melody uses the video's sound.`;
+      $("loadStatus").className = "feedback bad";
+      return;
+    }
+    loadFile(f);
+  }
 
   async function loadFile(file) {
     $("loadStatus").textContent = "Loading your song…";
@@ -94,6 +118,8 @@
       }
       if (decoded.duration < 2) throw new Error("That audio is too short to make a ringtone.");
       buffer = decoded;
+      $("loadStatus").textContent = "";
+      $("loadStatus").className = "feedback";
       dur = decoded.duration;
       len = clamp(Math.min(30, Math.floor(dur)), 1, 40);
       start = 0;
