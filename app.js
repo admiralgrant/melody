@@ -52,17 +52,22 @@
   })();
 
   // ---------- song pick ----------
+  function isDesktop() {
+    return typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches && !(/android|iphone|ipad|ipod/i.test(navigator.userAgent));
+  }
   async function pickFile() {
-    // Chrome (Android/desktop): the File System Access picker opens in folder-browse mode,
-    // where audio files in Downloads/Music are visible — the classic input lands on "Recent" instead.
-    if (window.showOpenFilePicker) {
+    // showOpenFilePicker is DESKTOP-only. On mobile it exists in the object but never
+    // resolves after the native picker closes, leaving the app frozen with no message —
+    // exactly the "nothing happens" bug seen on Android and iPhone. Mobile must always
+    // use the plain <input type="file">, which works on every phone.
+    if (isDesktop() && window.showOpenFilePicker) {
       try {
         const [handle] = await window.showOpenFilePicker({
           multiple: false,
           types: [{
             description: "Audio or video",
             accept: {
-              "audio/*": [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".m4r", ".amr", ".mp3"],
+              "audio/*": [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".m4r", ".amr"],
               "video/*": [".mp4", ".mov", ".mkv", ".3gp", ".webm"],
             },
           }],
@@ -126,7 +131,7 @@
         // picked a video — pull out its audio track
         $("loadStatus").textContent = "Extracting audio from your video…";
         const wav = await extractAudioToWav(arr, file.name);
-        decoded = await audioCtx.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
+        decoded = await decodeAudio(wav);
       } else {
         // native decode first (works for WAV/AAC/M4A in Safari), then fall back to the encoder
         try {
