@@ -1,7 +1,7 @@
 // Melody service worker: app shell cache for offline use.
 // Network-first for HTML/JS so every deploy reaches phones immediately;
 // cache-first only for static assets (icons, vendor, css).
-const CACHE = "melody-v7";
+const CACHE = "melody-v8";
 const SHELL = [".", "index.html", "share.html", "styles.css", "app.js", "manifest.json", "icon-192.png", "icon-512.png", "vendor/ffmpeg.min.js", "vendor/814.ffmpeg.js"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
