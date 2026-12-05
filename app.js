@@ -12,6 +12,21 @@
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+  // global error surface: any uncaught error shows on-screen so a phone user can report it
+  window.addEventListener("error", (e) => {
+    try {
+      const el = $("loadStatus");
+      if (el && e.message) { el.textContent = "Error: " + e.message; el.className = "feedback bad"; }
+    } catch (_) {}
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    try {
+      const el = $("loadStatus");
+      const m = e && e.reason && (e.reason.message || String(e.reason));
+      if (el && m) { el.textContent = "Error: " + m; el.className = "feedback bad"; }
+    } catch (_) {}
+  });
+
   // ---------- shared-file intake (Web Share Target) ----------
   (async () => {
     try {
@@ -99,6 +114,7 @@
     $("loadStatus").className = "feedback";
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") { try { await audioCtx.resume(); } catch (e) {} }
       const arr = await file.arrayBuffer();
       let decoded = null;
       if (file.type.startsWith("video/")) {
@@ -107,13 +123,13 @@
         const wav = await extractAudioToWav(arr, file.name);
         decoded = await audioCtx.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
       } else {
+        // native decode first (works for WAV/AAC/M4A in Safari), then fall back to the encoder
         try {
-          decoded = await audioCtx.decodeAudioData(arr);
+          decoded = await decodeAudio(arr);
         } catch (e) {
-          // mislabeled or unsupported file (common with downloaded MP3s) — transcode with the encoder
           $("loadStatus").textContent = "Converting with the encoder (first time downloads ~30MB)…";
           const wav = await extractAudioToWav(arr, file.name);
-          decoded = await audioCtx.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
+          decoded = await decodeAudio(wav);
         }
       }
       if (decoded.duration < 2) throw new Error("That audio is too short to make a ringtone.");
@@ -133,9 +149,18 @@
       $("exportDone").classList.add("hidden");
       $("exportStatus").textContent = "";
     } catch (e) {
-      $("loadStatus").textContent = "Couldn't load that file: " + e.message;
+      console.error("loadFile failed:", e);
+      $("loadStatus").textContent = "Couldn't load that file: " + (e && e.message ? e.message : "unknown error");
       $("loadStatus").className = "feedback bad";
     }
+  }
+  function decodeAudio(buf) {
+    // promise-wrapped + timeout so a hung iOS decode surfaces instead of freezing silently
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error("decode timed out")), 20000);
+      const ac = audioCtx;
+      ac.decodeAudioData(buf, (ok) => { clearTimeout(t); res(ok); }, (err) => { clearTimeout(t); rej(err); });
+    });
   }
   $("changeBtn").addEventListener("click", () => { stopPreview(); $("editStep").classList.add("hidden"); $("pickStep").classList.remove("hidden"); $("fileInput").value = ""; });
 
