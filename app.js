@@ -12,6 +12,30 @@
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+  // ---------- shared-file intake (Web Share Target) ----------
+  (async () => {
+    try {
+      const db = await new Promise((res, rej) => {
+        const r = indexedDB.open("melody-shared", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("files");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      const tx = db.transaction("files", "readonly");
+      const file = await new Promise((res, rej) => {
+        const g = tx.objectStore("files").get("pending");
+        g.onsuccess = () => res(g.result);
+        g.onerror = () => rej(g.error);
+      });
+      if (file) {
+        const del = db.transaction("files", "readwrite");
+        del.objectStore("files").delete("pending");
+        if (history.replaceState) history.replaceState(null, "", location.pathname);
+        loadFile(file);
+      }
+    } catch (e) { /* no shared file */ }
+  })();
+
   // ---------- song pick ----------
   async function pickFile() {
     // Chrome (Android/desktop): the File System Access picker opens in folder-browse mode,
