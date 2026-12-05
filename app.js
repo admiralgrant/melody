@@ -13,9 +13,34 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   // ---------- song pick ----------
-  $("pickBtn").addEventListener("click", () => $("fileInput").click());
+  async function pickFile() {
+    // Chrome (Android/desktop): the File System Access picker opens in folder-browse mode,
+    // where audio files in Downloads/Music are visible — the classic input lands on "Recent" instead.
+    if (window.showOpenFilePicker) {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{
+            description: "Audio or video",
+            accept: {
+              "audio/*": [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".m4r", ".amr", ".mp3"],
+              "video/*": [".mp4", ".mov", ".mkv", ".3gp", ".webm"],
+            },
+          }],
+        });
+        const file = await handle.getFile();
+        loadFile(file);
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+        // fall through to the classic input
+      }
+    }
+    $("fileInput").click();
+  }
+  $("pickBtn").addEventListener("click", pickFile);
   const dz = $("dropZone");
-  dz.addEventListener("click", () => $("fileInput").click());
+  dz.addEventListener("click", () => pickFile());
   ["dragover", "dragenter"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
   dz.addEventListener("drop", (e) => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) loadFile(f); });
