@@ -27,7 +27,22 @@
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       const arr = await file.arrayBuffer();
-      const decoded = await audioCtx.decodeAudioData(arr);
+      let decoded = null;
+      if (file.type.startsWith("video/")) {
+        // picked a video — pull out its audio track
+        $("loadStatus").textContent = "Extracting audio from your video…";
+        const wav = await extractAudioToWav(arr, file.name);
+        decoded = await audioCtx.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
+      } else {
+        try {
+          decoded = await audioCtx.decodeAudioData(arr);
+        } catch (e) {
+          // mislabeled or unsupported file (common with downloaded MP3s) — transcode with the encoder
+          $("loadStatus").textContent = "Converting with the encoder (first time downloads ~30MB)…";
+          const wav = await extractAudioToWav(arr, file.name);
+          decoded = await audioCtx.decodeAudioData(wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
+        }
+      }
       if (decoded.duration < 2) throw new Error("That audio is too short to make a ringtone.");
       buffer = decoded;
       dur = decoded.duration;
@@ -192,6 +207,24 @@
       }
     }
     return new Uint8Array(out.buffer);
+  }
+
+  // transcode any media file to PCM WAV via ffmpeg.wasm (used for videos and un-decodable files)
+  async function extractAudioToWav(bytes, name) {
+    const ff = await ensureFFmpeg();
+    const ext = (name.split(".").pop() || "bin").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 8) || "bin";
+    const inName = "in." + ext;
+    await ff.writeFile(inName, new Uint8Array(bytes));
+    try {
+      await ff.exec(["-i", inName, "-vn", "-acodec", "pcm_s16le", "out.wav"]);
+    } catch (e) {
+      await ff.deleteFile(inName).catch(() => {});
+      throw new Error("We couldn't read audio from that file. Try an MP3, M4A or WAV.");
+    }
+    const wav = await ff.readFile("out.wav");
+    await ff.deleteFile(inName).catch(() => {});
+    await ff.deleteFile("out.wav").catch(() => {});
+    return wav;
   }
 
   async function ensureFFmpeg() {
