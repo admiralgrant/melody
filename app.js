@@ -120,7 +120,6 @@
     $("loadStatus").className = "feedback";
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") { try { await audioCtx.resume(); } catch (e) {} }
       const arr = await file.arrayBuffer();
       let decoded = null;
       if (file.type.startsWith("video/")) {
