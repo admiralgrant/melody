@@ -77,6 +77,12 @@
     }
     $("fileInput").click();
   }
+  // dedicated Photos button: video/* is the one accept value iOS Safari imports reliably
+  $("pickVideoBtn").addEventListener("click", () => $("videoInput").click());
+  $("videoInput").addEventListener("change", () => {
+    const f = $("videoInput").files && $("videoInput").files[0];
+    if (f) loadFile(f);
+  });
   $("pickBtn").addEventListener("click", pickFile);
   const dz = $("dropZone");
   dz.addEventListener("click", () => pickFile());
